@@ -59,40 +59,12 @@ jobs:
           ref: ${{ steps.revision.outputs.sha }}
           persist-credentials: false
 
-      - name: Set up Node.js
+      - name: Verify the S3 deployment tool
         if: steps.revision.outputs.sha != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
-          package-manager-cache: false
+        run: aws --version
 
-      - name: Install Wrangler
+      - name: Recheck the head of main before publishing
         if: steps.revision.outputs.sha != ''
-        run: npm ci --ignore-scripts
-
-      - name: Upload the Worker version
-        if: steps.revision.outputs.sha != ''
-        id: upload
-        env:
-          TARGET_SHA: ${{ steps.revision.outputs.sha }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: |
-          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID production variable}"
-          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN production secret}"
-          output="$(mktemp "$RUNNER_TEMP/wrangler-output.XXXXXX")"
-          trap 'rm -f "$output"' EXIT
-          WRANGLER_OUTPUT_FILE_PATH="$output" npm exec --no -- wrangler versions upload --message "Git commit $TARGET_SHA"
-          version_id="$(jq -ser 'map(select(.type == "version-upload")) | last | .version_id' "$output")"
-          if [[ ! "$version_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]]; then
-            echo '::error::Wrangler returned an invalid Worker version ID.'
-            exit 1
-          fi
-          echo "version_id=$version_id" >> "$GITHUB_OUTPUT"
-
-      - name: Recheck the head of main before promotion
-        if: steps.upload.outputs.version_id != ''
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,24 +72,31 @@ jobs:
         run: |
           sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
           if [[ "$sha" != "$TARGET_SHA" ]]; then
-            printf 'Skipped promotion of %s. Main advanced to %s.\n' "$TARGET_SHA" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+            printf 'Skipped publication of %s. Main advanced to %s.\n' "$TARGET_SHA" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo 'deploy=true' >> "$GITHUB_OUTPUT"
 
-      - name: Promote the uploaded Worker version
+      - name: Publish to Yandex Object Storage
         if: steps.current.outputs.deploy == 'true'
         env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_PAGER: ''
           TARGET_SHA: ${{ steps.revision.outputs.sha }}
-          VERSION_ID: ${{ steps.upload.outputs.version_id }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          WRANGLER_SEND_METRICS: 'false'
         run: |
-          # Version promotion leaves the existing custom domain and routes in place.
-          npm exec --no -- wrangler versions deploy "$VERSION_ID@100%" --yes --message "Git commit $TARGET_SHA"
-          printf 'Promoted Git commit %s as Cloudflare version %s at %s.\n' \
-            "$TARGET_SHA" "$VERSION_ID" "$PRODUCTION_URL" >> "$GITHUB_STEP_SUMMARY"
+          : "${AWS_ACCESS_KEY_ID:?Set the YC_STORAGE_ACCESS_KEY_ID production secret}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set the YC_STORAGE_SECRET_ACCESS_KEY production secret}"
+          # Upload assets before the HTML that references them. Keep old objects for rollback.
+          # Revalidate fixed filenames so a later publication does not leave stale CSS or HTML.
+          aws --endpoint-url=https://storage.yandexcloud.net s3 cp public/ s3://igor-psy.ks-design.art/ \
+            --recursive --exclude '*.html' --cache-control 'no-cache' --only-show-errors
+          aws --endpoint-url=https://storage.yandexcloud.net s3 cp public/ s3://igor-psy.ks-design.art/ \
+            --recursive --exclude '*' --include '*.html' --cache-control 'no-cache' --only-show-errors
+          printf 'Published Git commit %s to Yandex Object Storage at %s.\n' \
+            "$TARGET_SHA" "$PRODUCTION_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify the production pages and assets
         if: steps.current.outputs.deploy == 'true'
