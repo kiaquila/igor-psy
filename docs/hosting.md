@@ -20,7 +20,7 @@ The GitHub `production` environment needs two secrets:
 - `YC_STORAGE_ACCESS_KEY_ID`
 - `YC_STORAGE_SECRET_ACCESS_KEY`
 
-Use a dedicated service account with READ and WRITE permissions on this bucket only. Do not grant folder-wide `editor`, `admin`, or `storage.admin` access. The key allows listing, publishing, overwriting, and deleting objects in this public website bucket; it must not control bucket settings or other cloud resources.
+The dedicated service account is `igor-psy-github-deploy` (`ajemc2jstud256u2ph58`). It has no cloud or folder roles. Bucket policy `igor-psy-deploy`, rule `GitHubPublish`, allows only `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:ListBucket` for this account on `igor-psy.ks-design.art` and its objects (`igor-psy.ks-design.art/*`). The key is stored only in the two GitHub production environment secrets above; the environment permits `main` only. Do not grant folder-wide `editor`, `admin`, or `storage.admin` access. The key allows listing, publishing, overwriting, and deleting objects in this public website bucket; it cannot control bucket settings or other cloud resources.
 
 The Ubuntu runner's AWS CLI uploads assets before HTML with `Cache-Control: no-cache`. Publication is not atomic across objects. Old objects are retained to make rollback easier; remove obsolete objects deliberately after checking references. Do not store private files in `public/` or this bucket.
 
