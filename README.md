@@ -14,6 +14,10 @@ Open `http://127.0.0.1:8789/`.
 
 Run `sh scripts/preflight.sh` before opening a pull request. See the [development guide](docs/development.md) for the review process.
 
-## Cloudflare Workers
+## Hosting
 
-GitHub Actions automatically deploys to Cloudflare Workers after a merge into `main` passes CI.
+The production site is hosted in Yandex Object Storage at https://igor-psy.ks-design.art.
+GitHub Actions publishes the latest `main` revision after its push passes Project CI, then compares production pages and assets with that revision.
+See [hosting operations](docs/hosting.md) for access, cost controls, and recovery.
+
+`wrangler.json` remains available for the former Cloudflare deployment and local route validation.

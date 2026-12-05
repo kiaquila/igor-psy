@@ -1,6 +1,6 @@
 # igor-psy
 
-Static website for a private psychology practice. Pages and assets live in `public/`, and `wrangler.json` configures Cloudflare Workers routing. See the [README](README.md) and [development guide](docs/development.md) for checks and the pull request workflow.
+Static website for a private psychology practice. Pages and assets live in `public/`. The production workflow publishes to Yandex Object Storage; see `docs/hosting.md` for hosting operations. `wrangler.json` retains the former Cloudflare routing configuration. See the [README](README.md) and [development guide](docs/development.md) for checks and the pull request workflow.
 
 ## Working with agents
 
