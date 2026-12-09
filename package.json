@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "wrangler": "4.166.0"
+    "wrangler": "4.169.1"
   },
   "overrides": {
     "miniflare": {
